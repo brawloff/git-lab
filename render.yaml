@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: kinopotok-brawloff
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: kinopotok-render
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    dockerCommand: >-
+      sh -ec 'python bootstrap_render.py &&
+      exec python -m uvicorn main:app --host 0.0.0.0 --port "${PORT:-10000}"'
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: kinopotok-postgres
+          property: connectionString
+      - key: DEMO_ADMIN_PASSWORD
+        generateValue: true
+
+databases:
+  - name: kinopotok-postgres
+    plan: free
+    region: frankfurt
+    databaseName: kinopotok
+    user: kino
+    postgresMajorVersion: "16"
+    ipAllowList: []
