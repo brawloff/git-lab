@@ -8,4 +8,4 @@ RUN useradd --system --uid 10001 api && mkdir /mailbox && chown api /mailbox
 USER api
 ENV MAILBOX_PATH=/mailbox
 EXPOSE 8000
-CMD ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "bootstrap_render.py", "--serve"]

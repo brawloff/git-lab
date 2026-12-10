@@ -7,9 +7,7 @@ services:
     branch: kinopotok-render
     dockerContext: .
     dockerfilePath: ./Dockerfile
-    dockerCommand: >-
-      sh -ec 'python bootstrap_render.py &&
-      exec python -m uvicorn main:app --host 0.0.0.0 --port "${PORT:-10000}"'
+    dockerCommand: python bootstrap_render.py --serve
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL

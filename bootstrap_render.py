@@ -1,4 +1,7 @@
 """Initialize a new managed PostgreSQL database before the backend starts."""
+import os
+import sys
+
 from db import DSN, SQL_DIR, database, init_db
 
 
@@ -19,3 +22,9 @@ if __name__ == "__main__":
             for statement in seed.split(";"):
                 if statement.strip():
                     db.execute(statement)
+
+    if sys.argv[1:] == ["--serve"]:
+        os.execv(sys.executable, [
+            sys.executable, "-m", "uvicorn", "main:app",
+            "--host", "0.0.0.0", "--port", os.environ.get("PORT", "10000"),
+        ])
