@@ -1,0 +1,54 @@
+name: KinoPotok Docker and PostgreSQL
+on:
+  push:
+    branches: [kinopotok-docker-check]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      POSTGRES_PASSWORD: ComposeOnlyCi2026
+      DEMO_ADMIN_PASSWORD: ComposeOnlyCi2026
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the application and database
+        run: |
+          docker compose config --quiet
+          docker compose up --build --wait
+      - name: Verify the API, Swagger and initial PostgreSQL fixtures
+        run: |
+          curl --retry 15 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:8000/health | jq -e '.data.ok'
+          curl -fsS http://127.0.0.1:8000/docs | grep -q 'Swagger UI'
+          curl -fsS http://127.0.0.1:8000/api/v1/movies | jq -e '.data | length == 2'
+          curl -fsS http://127.0.0.1:8000/api/v1/genres | jq -e '.data | length == 2'
+          curl -fsS http://127.0.0.1:8000/api/v1/tasks/matrix -H 'Content-Type: application/json' +            -d '{"matrix":[[3,8,-2],[7,0,8]]}' | jq -e '.data.transposed == [[3,7],[8,0],[-2,8]]'
+      - name: Verify PostgreSQL CRUD
+        run: |
+          docker compose exec -T db psql -U kino -d kinopotok -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          DO $$
+          DECLARE
+            test_id uuid := '40000000-0000-4000-8000-000000000001';
+            changed text;
+          BEGIN
+            INSERT INTO genres(id, name) VALUES (test_id, 'Docker PostgreSQL test');
+            UPDATE genres SET description = 'Updated in CI' WHERE id = test_id;
+            SELECT description INTO STRICT changed FROM genres WHERE id = test_id;
+            IF changed <> 'Updated in CI' THEN RAISE EXCEPTION 'Update was not applied'; END IF;
+            DELETE FROM genres WHERE id = test_id;
+            IF EXISTS (SELECT 1 FROM genres WHERE id = test_id) THEN RAISE EXCEPTION 'Delete failed'; END IF;
+          END;
+          $$;
+          ROLLBACK;
+          SQL
+      - name: Show container state
+        if: always()
+        run: docker compose ps && docker compose logs --no-color --tail=80
+      - name: Stop test containers
+        if: always()
+        run: docker compose down --volumes
