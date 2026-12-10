@@ -46,6 +46,23 @@ jobs:
           $$;
           ROLLBACK;
           SQL
+      - name: Run all API scenarios against PostgreSQL
+        run: |
+          docker compose exec -T db createdb -U kino kinopotok_test
+          docker compose exec -T db psql -U kino -d kinopotok_test -v ON_ERROR_STOP=1 < db/01-schema.sql
+          docker compose exec -T db psql -U kino -d kinopotok_test -v ON_ERROR_STOP=1 < db/02-seed.sql
+          mkdir -p .verification-results
+          docker compose run --rm --no-deps -T --user 0:0 \
+            -e "DATABASE_URL=postgresql://kino:${POSTGRES_PASSWORD}@db:5432/kinopotok_test" \
+            -v "$PWD:/verification:ro" -v "$PWD/.verification-results:/results" api sh -ec '
+            python -m pip install httpx
+            python /verification/test_api.py --postgres --collection /tmp/collection.json --results /results/postgres-test-results.json
+          '
+      - name: Save PostgreSQL test results
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinopotok-postgres-results
+          path: .verification-results/postgres-test-results.json
       - name: Show container state
         if: always()
         run: docker compose ps && docker compose logs --no-color --tail=80
